@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RehaLens</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="side-nav" aria-label="RehaLens navigation">
+        <div class="brand logo-area">
+            <img class="brand-logo" src="assets/rehalens-logo-transparent.png" alt="RehaLens" data-fallback-step="0" onerror="handleLogoFallback(this);">
+            <div class="brand-text" hidden>
+                <h1>RehaLens</h1>
+                <p>ICF Clinical Support</p>
+            </div>
+        </div>
+        <nav class="step-nav">
+            <button class="nav-item active" type="button" data-step="patient" onclick="switchStep('patient')"><span>1</span>患者情報</button>
+            <button class="nav-item" type="button" data-step="battery" onclick="switchStep('battery')"><span>2</span>評価バッテリー</button>
+            <button class="nav-item" type="button" data-step="icf" onclick="generateLens()"><span>3</span>ICF生成</button>
+            <button class="nav-item hidden" type="button" data-step="summary" onclick="switchStep('summary')"><span>4</span>症例サマリー</button>
+        </nav>
+        <details class="patient-id-card" aria-label="患者ID管理">
+            <summary>
+                <span>患者ID管理</span>
+                <small id="patientManagerSummary">RL-001　初回</small>
+            </summary>
+            <div class="patient-id-body">
+                <label>匿名患者ID<input id="managedPatientId" placeholder="RL-001" oninput="handleManagedPatientIdInput()" onchange="handleManagedPatientIdInput()"></label>
+                <label>評価日<input id="managedAssessmentDate" type="date" onchange="updatePatientManagerSummary()"></label>
+                <label>評価タイミング
+                    <select id="managedAssessmentTiming" onchange="updatePatientManagerSummary()">
+                        <option>初回</option>
+                        <option>2週目</option>
+                        <option>1ヶ月</option>
+                        <option>退院前</option>
+                        <option>退院時</option>
+                        <option>その他</option>
+                    </select>
+                </label>
+                <label>保存済み評価
+                    <select id="savedAssessmentSelect" onchange="updatePatientManagerSummary()"></select>
+                </label>
+                <div class="patient-id-actions">
+                    <button type="button" class="primary" onclick="saveManagedAssessment()">現在の入力内容を保存</button>
+                    <button type="button" class="secondary" onclick="loadSelectedAssessment()">選択データを読み込む</button>
+                    <button type="button" class="danger-light" onclick="deleteSelectedAssessment()">選択データを削除</button>
+                    <button type="button" class="primary" onclick="showRehaScopeCaseProfile()">RehaScopeで類似症例を見る</button>
+                </div>
+                <details class="manager-fold">
+                    <summary>詳細設定</summary>
+                    <div class="patient-id-actions compact-actions">
+                        <button type="button" class="secondary" onclick="exportManagedAssessments()">JSON保存</button>
+                        <button type="button" class="secondary" onclick="document.getElementById('managedAssessmentImport').click()">JSON読込</button>
+                    </div>
+                </details>
+                <details class="manager-fold">
+                    <summary>入退院比較</summary>
+                    <div id="admissionDischargeComparison" class="comparison-panel"></div>
+                </details>
+                <details class="manager-fold">
+                    <summary>RehaScope連携</summary>
+                    <div id="similarCaseMissingAlert" class="missing-alert"></div>
+                    <div id="rehaScopeCasePreview" class="case-preview"></div>
+                </details>
+                <input id="managedAssessmentImport" type="file" accept="application/json,.json" hidden onchange="importManagedAssessments(this.files?.[0]); this.value='';">
+                <p id="patientManagerStatus" class="manager-status" aria-live="polite"></p>
+            </div>
+        </details>
+        <button type="button" class="primary full" onclick="generateLens()">ICF生成</button>
+        <div class="app-meta-panel" aria-label="アプリ情報">
+            <div>
+                <strong id="appMetaVersion"></strong>
+                <span id="appMetaCreator"></span>
+            </div>
+            <button type="button" class="about-link" onclick="openAboutModal()">About RehaLens</button>
+        </div>
+    </aside>
+
+    <main class="main-stage" aria-label="作業領域">
+        <section class="stage-panel active" id="panel-patient" data-panel="patient">
+            <div class="stage-head">
+                <div>
+                    <p class="eyebrow">Step 1</p>
+                    <h2>患者情報</h2>
+                </div>
+                <button type="button" class="secondary" onclick="switchStep('battery')">評価入力へ</button>
+            </div>
+            <details class="input-section" open>
+                <summary>A. 基本情報</summary>
+                <div class="form-grid patient-grid">
+                    <label>年齢<input id="age" type="number" min="0" placeholder="例：72"></label>
+                    <label>性別<select id="sex"><option value="">未入力</option><option>男性</option><option>女性</option><option>その他</option></select></label>
+                    <label>疾患名<input id="diagnosis" placeholder="例：右被殻出血"></label>
+                    <label>病型<input id="diseaseType" placeholder="例：脳出血"></label>
+                    <label>病巣部位<input id="lesion" placeholder="例：右被殻"></label>
+                    <label>発症日<input id="onsetDate" type="date" onchange="updateCaseProfilePanels()"></label>
+                    <label>入院日<input id="admissionDate" type="date" onchange="updateLengthOfStay(); updateCaseProfilePanels();"></label>
+                    <label>発症からの日数<input id="daysAfterOnset" type="number" min="0" placeholder="例：35"></label>
+                    <label class="wide">発症日または経過<input id="course" placeholder="例：発症後35日"></label>
+                    <label class="wide">主訴<textarea id="mainProblem" placeholder="例：病棟内歩行が見守りで、トイレ移動に不安がある"></textarea></label>
+                    <label class="wide">本人希望<textarea id="hope" placeholder="例：自宅で家族と生活し、近所まで歩きたい"></textarea></label>
+                    <label>家族構成<input id="familyStructure" placeholder="例：妻と二人暮らし"></label>
+                    <label>生活背景<input id="background" placeholder="例：玄関段差あり、買い物は妻と行く"></label>
+                    <label class="wide">退院後の生活イメージ<textarea id="lifeImage" placeholder="例：屋内は杖歩行、外出は家族付き添い"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section">
+                <summary>B. 発症前の生活</summary>
+                <div class="form-grid patient-grid">
+                    <label>発症前の移動手段<input id="preMobility" placeholder="例：独歩、自家用車、公共交通機関"></label>
+                    <label>発症前のADL自立度<select id="preAdlIndependence"><option value="">未入力</option><option>自立</option><option>一部介助</option><option>介助</option></select></label>
+                    <label class="wide">発症前のIADL<textarea id="preIadl" placeholder="例：買い物、調理、服薬管理、金銭管理を自分で実施"></textarea></label>
+                    <label class="wide">発症前の家事役割<textarea id="preHouseholdRoles" placeholder="例：料理、掃除、洗濯、買い物、ゴミ出し、金銭管理"></textarea></label>
+                    <label>発症前の仕事・職業<input id="preWork" placeholder="例：退職後、元会社員、農業"></label>
+                    <label>発症前の運転<select id="preDriving"><option value="">未入力</option><option>あり</option><option>なし</option><option>家族運転</option></select></label>
+                    <label>発症前の趣味<input id="preHobbies" placeholder="例：散歩、園芸、釣り"></label>
+                    <label>発症前の地域活動<input id="preCommunity" placeholder="例：町内会、老人会、ボランティア"></label>
+                    <label class="wide">発症前によく行っていた場所<textarea id="prePlaces" placeholder="例：近所のスーパー、公民館、畑、友人宅"></textarea></label>
+                    <label class="wide">発症前の1日の過ごし方<textarea id="preDailyRoutine" placeholder="例：午前に散歩、午後に買い物、夕方に調理"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section">
+                <summary>C. 現在困っていること</summary>
+                <div class="form-grid patient-grid">
+                    <label class="wide">現在できなくなって困っていること<textarea id="currentDifficulties" placeholder="例：散歩、買い物、トイレ移動、家事"></textarea></label>
+                    <label class="wide">本人が不安に感じていること<textarea id="patientAnxiety" placeholder="例：転倒、屋外歩行、家族に迷惑をかけること"></textarea></label>
+                    <label class="wide">家族が不安に感じていること<textarea id="familyAnxiety" placeholder="例：夜間トイレ、段差、独歩での外出"></textarea></label>
+                    <label class="wide">退院後に心配なこと<textarea id="dischargeConcerns" placeholder="例：玄関段差、入浴、買い物、通院"></textarea></label>
+                    <label class="wide">今一番解決したいこと<textarea id="topProblemToSolve" placeholder="例：自宅トイレまで安全に移動したい"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section">
+                <summary>D. 退院後にやりたいこと</summary>
+                <div class="form-grid patient-grid">
+                    <label class="wide">自宅で再開したい生活<textarea id="desiredHomeLife" placeholder="例：自室からトイレ、食卓まで自分で移動したい"></textarea></label>
+                    <label class="wide">家庭内で戻りたい役割<textarea id="desiredHomeRole" placeholder="例：調理、洗濯物たたみ、ゴミ出し"></textarea></label>
+                    <label>外出したい場所<input id="desiredOutings" placeholder="例：スーパー、散歩道、公民館"></label>
+                    <label>再開したい趣味<input id="desiredHobbies" placeholder="例：園芸、散歩、カラオケ"></label>
+                    <label>復職希望<select id="returnToWorkHope"><option value="">未入力</option><option>あり</option><option>なし</option><option>未定</option></select></label>
+                    <label>運転再開希望<select id="drivingHope"><option value="">未入力</option><option>あり</option><option>なし</option><option>未定</option></select></label>
+                    <label>地域活動再開希望<select id="communityReturnHope"><option value="">未入力</option><option>あり</option><option>なし</option><option>未定</option></select></label>
+                    <label class="wide">本人にとって重要な目標<textarea id="importantGoals" placeholder="例：妻と買い物に行く、町内会にまた顔を出す"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section">
+                <summary>E. 環境因子</summary>
+                <div class="form-grid patient-grid">
+                    <label>同居家族<input id="cohabitants" placeholder="例：妻"></label>
+                    <label>主介護者<input id="primaryCaregiver" placeholder="例：妻、長女"></label>
+                    <label>家族の介護力<select id="familyCareCapacity"><option value="">未入力</option><option>高い</option><option>一部可能</option><option>低い</option><option>不明</option></select></label>
+                    <label>家族の介護意欲<select id="familyCareMotivation"><option value="">未入力</option><option>高い</option><option>普通</option><option>低い</option><option>不安が強い</option></select></label>
+                    <label class="wide">家屋環境<textarea id="homeEnvironment" placeholder="例：平屋、廊下狭い、寝室は1階"></textarea></label>
+                    <label>段差<input id="stepsEnvironment" placeholder="例：玄関15cm、室内段差あり"></label>
+                    <label>階段<input id="stairsEnvironment" placeholder="例：2階寝室、階段手すり片側"></label>
+                    <label>手すり<input id="handrailEnvironment" placeholder="例：トイレ設置済み、玄関未設置"></label>
+                    <label>トイレ環境<input id="toiletEnvironment" placeholder="例：洋式、手すりあり"></label>
+                    <label>浴室環境<input id="bathEnvironment" placeholder="例：浴槽またぎ高い、シャワーチェア予定"></label>
+                    <label>玄関環境<input id="entranceEnvironment" placeholder="例：上がり框あり"></label>
+                    <label>屋外環境<input id="outdoorEnvironment" placeholder="例：坂道、砂利道、交通量多い"></label>
+                    <label>坂道<select id="slopeEnvironment"><option value="">未入力</option><option>なし</option><option>あり</option><option>多い</option></select></label>
+                    <label>冬季路面凍結<select id="winterRoadRisk"><option value="">未入力</option><option>なし</option><option>あり</option><option>強い</option></select></label>
+                    <label>交通手段<input id="transportation" placeholder="例：自家用車、バス、家族送迎"></label>
+                    <label>福祉用具<input id="assistiveDevices" placeholder="例：杖、歩行器、シャワーチェア"></label>
+                    <label>介護保険サービス<input id="careInsuranceServices" placeholder="例：訪問リハ、デイサービス"></label>
+                    <label>退院後サービス予定<input id="postDischargeServices" placeholder="例：住宅改修、福祉用具レンタル"></label>
+                    <label class="wide">○促進因子として入力<textarea id="environmentFacilitators" placeholder="例：妻の協力あり、手すり設置可能、自宅は平屋"></textarea></label>
+                    <label class="wide">＃阻害因子として入力<textarea id="environmentBarriers" placeholder="例：玄関段差、坂道、冬季凍結、家族不安"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section">
+                <summary>F. 個人因子</summary>
+                <div class="form-grid patient-grid">
+                    <label>性格傾向<input id="personality" placeholder="例：真面目、慎重、我慢強い"></label>
+                    <label>病識<select id="illnessAwareness"><option value="">未入力</option><option>良好</option><option>一部低下</option><option>低下</option></select></label>
+                    <label>装具使用への抵抗<select id="orthosisResistance"><option value="">未入力</option><option>なし</option><option>少しあり</option><option>あり</option></select></label>
+                    <label>リハビリへの姿勢<input id="rehabAttitude" placeholder="例：積極的、疲労時は消極的"></label>
+                    <label class="wide">価値観<textarea id="values" placeholder="例：人に迷惑をかけたくない、自分でできることは自分でやりたい"></textarea></label>
+                    <label class="wide">生活歴<textarea id="lifeHistory" placeholder="例：長年家事を担当、地域活動に参加"></textarea></label>
+                    <label class="wide">職業歴<textarea id="workHistory" placeholder="例：元会社員、農業、主婦業"></textarea></label>
+                    <label class="wide">家族内役割へのこだわり<textarea id="familyRoleAttachment" placeholder="例：料理は自分が担当したい"></textarea></label>
+                    <label class="wide">本人が大切にしていること<textarea id="importantPersonalValues" placeholder="例：妻と外出すること、家に帰ること"></textarea></label>
+                </div>
+            </details>
+        </section>
+
+        <section class="stage-panel" id="panel-battery" data-panel="battery">
+            <div class="stage-head">
+                <div>
+                    <p class="eyebrow">Step 2</p>
+                    <h2>評価バッテリー</h2>
+                </div>
+                <button type="button" class="primary" onclick="generateLens()">ICF生成</button>
+            </div>
+            <div id="batteryMasterMount" class="battery-master-mount">
+                <div class="simple-box">評価入力マスターを読み込み中です。</div>
+            </div>
+        </section>
+
+        <section class="stage-panel icf-stage" id="panel-icf" data-panel="icf">
+            <div id="emptyState" class="empty-state">
+                <strong>評価入力後に「ICF生成」</strong>
+                <span>この画面全体にICF図を大きく表示します。</span>
+            </div>
+            <div id="result" class="hidden">
+                <div class="stage-head compact">
+                    <div>
+                    <p class="eyebrow">Step 3</p>
+                        <h2>ICF生成</h2>
+                    </div>
+                    <button type="button" class="secondary" onclick="toggleEditMode()" id="icfEditToggle">並び替え</button>
+                    <span id="caseLabel">未入力ケース</span>
+                </div>
+                <div class="icf-map" id="icfMap"></div>
+            </div>
+        </section>
+
+        <section class="stage-panel" id="panel-summary" data-panel="summary">
+            <div class="stage-head">
+                <div>
+                    <p class="eyebrow">Step 4</p>
+                    <h2>症例サマリー</h2>
+                </div>
+                <div class="stage-actions">
+                    <button type="button" class="primary" onclick="saveManagedAssessment()">症例サマリーを保存</button>
+                    <button type="button" class="secondary" onclick="switchStep('patient')">患者情報へ</button>
+                </div>
+            </div>
+
+            <details class="input-section" open>
+                <summary>A. 入院時移動サマリー</summary>
+                <div id="admissionSummaryAuto" class="comparison-panel"></div>
+                <div class="form-grid patient-grid">
+                    <label>入院時主移動手段<select id="admissionMainMobility" onchange="toggleOtherInput('admissionMainMobility'); updateCaseProfilePanels();"><option value="">未入力</option><option>ベッド上</option><option>車椅子介助</option><option>車椅子自走</option><option>歩行器</option><option>杖歩行</option><option>独歩</option><option>その他</option></select><input class="other-input hidden" id="admissionMainMobilityOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>入院時歩行形態<select id="admissionGaitPattern" onchange="toggleOtherInput('admissionGaitPattern'); updateCaseProfilePanels();"><option value="">未入力</option><option>歩行不可</option><option>平行棒内歩行</option><option>歩行器歩行</option><option>サークル歩行器歩行</option><option>T-cane歩行</option><option>四点杖歩行</option><option>杖なし歩行</option><option>手すり使用歩行</option><option>車椅子自走</option><option>車椅子介助</option><option>その他</option></select><input class="other-input hidden" id="admissionGaitPatternOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>入院時補助具<select id="admissionCane" onchange="toggleOtherInput('admissionCane'); updateCaseProfilePanels();"><option value="">未入力</option><option>なし</option><option>T-cane</option><option>四点杖</option><option>ロフストランド杖</option><option>松葉杖</option><option>歩行器</option><option>その他</option></select><input class="other-input hidden" id="admissionCaneOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>入院時装具<select id="admissionOrthosis" onchange="toggleOtherInput('admissionOrthosis'); updateCaseProfilePanels();"><option value="">未入力</option><option>なし</option><option>AFO</option><option>KAFO</option><option>GSD</option><option>オルトップ</option><option>SHB</option><option>その他</option></select><input class="other-input hidden" id="admissionOrthosisOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>入院時生活内移動範囲<select id="admissionMobilityRange" onchange="toggleOtherInput('admissionMobilityRange'); updateCaseProfilePanels();"><option value="">未入力</option><option>ベッド周囲</option><option>病室内</option><option>トイレまで</option><option>病棟内</option><option>院内</option><option>屋外</option><option>その他</option></select><input class="other-input hidden" id="admissionMobilityRangeOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>入院時介助量<select id="admissionAssistanceLevel" onchange="toggleOtherInput('admissionAssistanceLevel'); updateCaseProfilePanels();"><option value="">未入力</option><option>自立</option><option>修正自立</option><option>見守り</option><option>軽介助</option><option>中等度介助</option><option>最大介助</option><option>全介助</option><option>その他</option></select><input class="other-input hidden" id="admissionAssistanceLevelOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label class="wide">入院時特記事項<textarea id="admissionNotes" oninput="updateCaseProfilePanels()"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section" open>
+                <summary>B. 退院時移動サマリー</summary>
+                <div id="dischargeSummaryAuto" class="comparison-panel"></div>
+                <div class="form-grid patient-grid">
+                    <label>退院時主移動手段<select id="dischargeMainMobility" onchange="toggleOtherInput('dischargeMainMobility'); updateCaseProfilePanels();"><option value="">未入力</option><option>ベッド上</option><option>車椅子介助</option><option>車椅子自走</option><option>歩行器</option><option>杖歩行</option><option>独歩</option><option>その他</option></select><input class="other-input hidden" id="dischargeMainMobilityOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>退院時歩行形態<select id="dischargeGaitPattern" onchange="toggleOtherInput('dischargeGaitPattern'); updateCaseProfilePanels();"><option value="">未入力</option><option>歩行不可</option><option>平行棒内歩行</option><option>歩行器歩行</option><option>サークル歩行器歩行</option><option>T-cane歩行</option><option>四点杖歩行</option><option>杖なし歩行</option><option>手すり使用歩行</option><option>車椅子自走</option><option>車椅子介助</option><option>その他</option></select><input class="other-input hidden" id="dischargeGaitPatternOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>退院時補助具<select id="dischargeCane" onchange="toggleOtherInput('dischargeCane'); updateCaseProfilePanels();"><option value="">未入力</option><option>なし</option><option>T-cane</option><option>四点杖</option><option>ロフストランド杖</option><option>松葉杖</option><option>歩行器</option><option>その他</option></select><input class="other-input hidden" id="dischargeCaneOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>退院時装具<select id="dischargeOrthosis" onchange="toggleOtherInput('dischargeOrthosis'); updateCaseProfilePanels();"><option value="">未入力</option><option>なし</option><option>AFO</option><option>KAFO</option><option>GSD</option><option>オルトップ</option><option>SHB</option><option>その他</option></select><input class="other-input hidden" id="dischargeOrthosisOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>退院時生活内移動範囲<select id="dischargeMobilityRange" onchange="toggleOtherInput('dischargeMobilityRange'); updateCaseProfilePanels();"><option value="">未入力</option><option>ベッド周囲</option><option>病室内</option><option>トイレまで</option><option>病棟内</option><option>院内</option><option>屋外</option><option>その他</option></select><input class="other-input hidden" id="dischargeMobilityRangeOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>屋内移動<select id="dischargeIndoorMobility" onchange="toggleOtherInput('dischargeIndoorMobility'); updateCaseProfilePanels();"><option value="">未入力</option><option>自立</option><option>修正自立</option><option>見守り</option><option>介助</option><option>車椅子主体</option><option>その他</option></select><input class="other-input hidden" id="dischargeIndoorMobilityOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>屋外移動<select id="dischargeOutdoorMobility" onchange="toggleOtherInput('dischargeOutdoorMobility'); updateCaseProfilePanels();"><option value="">未入力</option><option>自立</option><option>修正自立</option><option>見守り</option><option>介助</option><option>車椅子主体</option><option>未実施</option><option>その他</option></select><input class="other-input hidden" id="dischargeOutdoorMobilityOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>階段可否<select id="dischargeStairs" onchange="toggleOtherInput('dischargeStairs'); updateCaseProfilePanels();"><option value="">未入力</option><option>自立</option><option>手すりで自立</option><option>見守り</option><option>介助</option><option>不可</option><option>未実施</option><option>その他</option></select><input class="other-input hidden" id="dischargeStairsOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label class="wide">退院時特記事項<textarea id="dischargeNotes" oninput="updateCaseProfilePanels()"></textarea></label>
+                </div>
+            </details>
+
+            <details class="input-section" open>
+                <summary>C. 転帰サマリー</summary>
+                <div class="form-grid patient-grid">
+                    <label>退院日<input id="dischargeDate" type="date" onchange="updateLengthOfStay(); updateCaseProfilePanels();"></label>
+                    <label>入院期間<input id="lengthOfStay" type="number" min="0" placeholder="自動計算・手入力可" oninput="updateCaseProfilePanels()"></label>
+                    <label>転帰先<select id="transferDestination" onchange="toggleOtherInput('transferDestination'); updateCaseProfilePanels();"><option value="">未入力</option><option>自宅</option><option>サ高住</option><option>老健</option><option>特養</option><option>回復期転院</option><option>急性期転院</option><option>その他</option></select><input class="other-input hidden" id="transferDestinationOther" placeholder="その他の内容" oninput="updateCaseProfilePanels()"></label>
+                    <label>家族介助の有無<select id="familyAssistance" onchange="updateCaseProfilePanels()"><option value="">未入力</option><option>あり</option><option>一部あり</option><option>なし</option><option>不明</option></select></label>
+                    <label>介護保険サービス利用<select id="careInsuranceUse" onchange="updateCaseProfilePanels()"><option value="">未入力</option><option>あり</option><option>なし</option><option>申請中</option><option>不明</option></select></label>
+                    <label>家屋改修の有無<select id="homeModification" onchange="updateCaseProfilePanels()"><option value="">未入力</option><option>あり</option><option>なし</option><option>予定</option><option>不明</option></select></label>
+                    <label class="wide">備考<textarea id="dischargeSummaryNotes" oninput="updateCaseProfilePanels()"></textarea></label>
+                </div>
+            </details>
+            <div class="summary-save-bar">
+                <button type="button" class="primary" onclick="saveManagedAssessment()">症例サマリーを保存</button>
+                <span>入力内容と評価結果をまとめて保存します。</span>
+            </div>
+        </section>
+    </main>
+</div>
+<div class="about-modal" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" aria-hidden="true" onclick="if(event.target === this) closeAboutModal()">
+    <section class="about-dialog">
+        <div class="about-head">
+            <div>
+                <p class="eyebrow">About</p>
+                <h2 id="aboutTitle">RehaLens</h2>
+            </div>
+            <button type="button" class="about-close" id="aboutCloseButton" aria-label="Aboutを閉じる" onclick="closeAboutModal()">×</button>
+        </div>
+        <dl class="about-meta-list">
+            <div><dt>Version</dt><dd id="aboutVersion"></dd></div>
+            <div><dt>Release Date</dt><dd id="aboutReleaseDate"></dd></div>
+            <div><dt>Created by</dt><dd id="aboutCreator"></dd></div>
+            <div><dt>Status</dt><dd id="aboutStatus"></dd></div>
+        </dl>
+        <div class="about-section">
+            <h3>Description</h3>
+            <p>RehaLens is a clinical support tool designed to organize patient information using the ICF framework and store admission/discharge outcome data for case review.</p>
+        </div>
+        <div class="about-section">
+            <h3>Current Scope</h3>
+            <ul>
+                <li>ICF visualization</li>
+                <li>Activity limitation organization</li>
+                <li>Body function/structure factor organization</li>
+                <li>Admission/discharge outcome storage</li>
+            </ul>
+        </div>
+        <div class="about-section">
+            <h3>Not included in this version</h3>
+            <ul>
+                <li>Prognosis prediction</li>
+                <li>Treatment plan generation</li>
+                <li>Automated medical diagnosis</li>
+            </ul>
+        </div>
+    </section>
+</div>
+<script src="src/data/factorEngine.js?v=clinical-evidence-20260609"></script>
+<script src="app.js?v=0.8.0"></script>
+<script src="src/data/assessmentInputMaster.js?v=20260611-file-safe"></script>
+</body>
+</html>

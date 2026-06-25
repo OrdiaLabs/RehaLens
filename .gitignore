@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.electron-cache/
+.DS_Store
+npm-debug.log*
+
+.env
+.env.*
+
+*.sqlite
+*.sqlite3
+*.db
+/backups/
+/exports/
+/cases/
+/RehaData/
+
+# Keep research and real-world clinical data outside the public GitHub repo.
+/RehaLens-Research/
+/PatientData/

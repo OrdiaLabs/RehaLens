@@ -1,0 +1,63 @@
+{
+  "name": "rehalens-clinical",
+  "version": "0.8.0",
+  "description": "RehaLens Clinical: hospital demo and evaluation build.",
+  "main": "main.js",
+  "author": "OrdiaLabs",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "node scripts/build-windows.js",
+    "build:electron-builder": "electron-builder --win dir",
+    "build:portable": "electron-builder --win portable",
+    "build:dir": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "jp.rehalens.clinical",
+    "productName": "RehaLens Clinical",
+    "copyright": "Copyright © 2026 OrdiaLabs",
+    "files": [
+      "index.html",
+      "styles.css",
+      "app.js",
+      "main.js",
+      "preload.js",
+      "assets/**/*",
+      "rules/**/*",
+      "src/**/*",
+      "README.md",
+      "CHECKLIST.md"
+    ],
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "npmRebuild": false,
+    "nodeGypRebuild": false,
+    "buildDependenciesFromSource": false,
+    "afterPack": "scripts/after-pack.js",
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "RehaLens-Clinical-${version}-${arch}.${ext}"
+    },
+    "electronDownload": {
+      "cache": ".electron-cache"
+    },
+    "portable": {
+      "artifactName": "RehaLens-Clinical.exe"
+    }
+  }
+}

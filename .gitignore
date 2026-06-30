@@ -1,8 +1,10 @@
 node_modules/
 dist/
+build/
 .electron-cache/
 .DS_Store
 npm-debug.log*
+*.log
 
 .env
 .env.*
@@ -18,3 +20,10 @@ npm-debug.log*
 # Keep research and real-world clinical data outside the public GitHub repo.
 /RehaLens-Research/
 /PatientData/
+/src/research/
+/src/repositories/
+/src/data/systemAssessmentRules.js
+/src/icfCopy.js
+/tests/
+/RehaLens-Clinical-public-*/
+/RehaLens-Clinical-public-*.zip

@@ -202,8 +202,23 @@
                     <p class="eyebrow">Step 3</p>
                         <h2>ICF生成</h2>
                     </div>
-                    <button type="button" class="secondary" onclick="toggleEditMode()" id="icfEditToggle">並び替え</button>
-                    <span id="caseLabel">未入力ケース</span>
+                    <div class="icf-head-actions">
+                        <button type="button" class="secondary icf-copy-button" onclick="copyIcfOrganization()" title="ICF整理をコピー" aria-label="ICF整理をコピー">
+                            <svg class="copy-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                                <rect x="6.5" y="6.5" width="10" height="10" rx="1.5"></rect>
+                                <path d="M13.5 6.5V5A1.5 1.5 0 0 0 12 3.5H5A1.5 1.5 0 0 0 3.5 5v7A1.5 1.5 0 0 0 5 13.5h1.5"></path>
+                            </svg>
+                            <span>ICF整理コピー</span>
+                        </button>
+                        <button type="button" class="secondary" onclick="toggleEditMode()" id="icfEditToggle">並び替え</button>
+                        <span id="caseLabel">未入力ケース</span>
+                    </div>
+                </div>
+                <div id="icfCopyStatus" class="icf-copy-status" role="status" aria-live="polite"></div>
+                <div id="icfCopyFallback" class="icf-copy-fallback hidden">
+                    <label for="icfCopyTextarea">自動コピーできませんでした。下のテキストを選択してコピーしてください。</label>
+                    <textarea id="icfCopyTextarea" readonly spellcheck="false" aria-label="手動コピー用ICF整理テキスト"></textarea>
+                    <button type="button" class="secondary" onclick="hideIcfCopyFallback()">閉じる</button>
                 </div>
                 <div class="icf-map" id="icfMap"></div>
             </div>
@@ -309,6 +324,7 @@
     </section>
 </div>
 <script src="src/data/factorEngine.js?v=clinical-evidence-20260609"></script>
+<script src="src/icfCopy.js?v=20260630"></script>
 <script src="app.js?v=0.8.0"></script>
 <script src="src/data/assessmentInputMaster.js?v=20260611-file-safe"></script>
 </body>

@@ -2,7 +2,7 @@ const APP_META = {
     name: "RehaLens Clinical",
     version: "v0.8.0",
     releaseDate: "2026-06-16",
-    creator: "Shoma Okano",
+    creator: "OrdiaLabs",
     status: "病院デモ・評価用"
 };
 window.APP_META = APP_META;
@@ -64,8 +64,8 @@ let step4DrillState = {fimId:"",component:"",category:"",factorId:""};
 let dragState = null;
 let functionColumnFlipped = false;
 let editMode = false;
+let icfCopyFeedbackTimer = null;
 const patientStorageKey = "rehalens-clinical-managed-assessments-v1";
-const samplePatientId = "RL-000";
 const assessmentCategoryOrder = ["FIM項目別","必須評価","Motor","Sensory","Perception","Cognitive","Emotion","System","Communication"];
 const cerebrovascularKeywords = ["脳梗塞","脳出血","くも膜下出血","SAH","被殻出血","視床出血","小脳出血","脳幹出血","脳卒中","脳血管疾患"];
 const coreCommonAssessmentIds = ["core_fim_status","core_cba","core_mmse_j","motor_a_fbs","motor_ten_meter_walk","motor_a_fact","core_fac"];
@@ -3402,6 +3402,50 @@ function renderIcf(icfCards,priorities=[]){
     `;
 }
 
+async function copyIcfOrganization(){
+    const icfMap = document.getElementById("icfMap");
+    const copyApi = window.RehaLensIcfCopy;
+    if(!icfMap || !copyApi) return showIcfCopyFallback("");
+    const text = copyApi.buildText(icfMap);
+    try{
+        if(!navigator.clipboard?.writeText) throw new Error("Clipboard API is unavailable");
+        await navigator.clipboard.writeText(text);
+        hideIcfCopyFallback();
+        setIcfCopyStatus("ICF整理をコピーしました","success");
+    }catch(error){
+        showIcfCopyFallback(text);
+    }
+}
+
+function setIcfCopyStatus(message,state=""){
+    const status = document.getElementById("icfCopyStatus");
+    if(!status) return;
+    window.clearTimeout(icfCopyFeedbackTimer);
+    status.textContent = message;
+    status.className = `icf-copy-status ${state}`.trim();
+    if(message){
+        icfCopyFeedbackTimer = window.setTimeout(()=>{
+            status.textContent = "";
+            status.className = "icf-copy-status";
+        },2600);
+    }
+}
+
+function showIcfCopyFallback(text){
+    const fallback = document.getElementById("icfCopyFallback");
+    const textarea = document.getElementById("icfCopyTextarea");
+    if(!fallback || !textarea) return;
+    textarea.value = text;
+    fallback.classList.remove("hidden");
+    setIcfCopyStatus("自動コピーできないため、手動コピー欄を表示しました","error");
+    textarea.focus();
+    textarea.select();
+}
+
+function hideIcfCopyFallback(){
+    document.getElementById("icfCopyFallback")?.classList.add("hidden");
+}
+
 function toggleFunctionColumnFlip(){
     functionColumnFlipped = !functionColumnFlipped;
     if(currentAnalysis) renderIcf(currentAnalysis.icfCards,currentAnalysis.priorities);
@@ -4293,24 +4337,7 @@ function initializePatientManager(){
 }
 
 function handleManagedPatientIdInput(){
-    const idEl = document.getElementById("managedPatientId");
-    const normalized = normalizeManagedPatientId(idEl?.value);
     updatePatientManagerSummary();
-    if(normalized !== samplePatientId) return;
-    loadSamplePatientFromId();
-}
-
-function loadSamplePatientFromId(){
-    const idEl = document.getElementById("managedPatientId");
-    const dateEl = document.getElementById("managedAssessmentDate");
-    const timingEl = document.getElementById("managedAssessmentTiming");
-    fillPatientForm(getTestPatient("p6ToiletWalking"));
-    if(idEl) idEl.value = samplePatientId;
-    if(dateEl && !dateEl.value) dateEl.value = new Date().toISOString().slice(0,10);
-    if(timingEl) timingEl.value = "初回";
-    updatePatientManagerSummary();
-    setPatientManagerStatus("RL-000の検証用データを読み込みました。");
-    generateLens("icf");
 }
 
 function updatePatientManagerSummary(){
@@ -5329,36 +5356,6 @@ function updateEditToggleLabels(){
     });
 }
 
-const testPatients = {
-    p6ToiletWalking: {
-        label:"P6検証用：自宅トイレ歩行",
-        description:"Pusher傾向、荷重感覚低下、股関節伸展筋力低下がトイレ移動と歩行へどうつながるかを確認する症例。",
-        data:{
-        age:"72",sex:"男性",diagnosis:"右被殻出血",diseaseType:"脳出血",lesion:"右被殻",daysAfterOnset:"35",course:"発症後35日",
-        mainProblem:"病棟内歩行は杖装具で見守り。Pusher傾向があり、トイレ移動と方向転換に不安がある。",
-        hope:"自宅トイレまで安全に歩きたい。",
-        familyStructure:"妻と二人暮らし",background:"玄関段差あり。家族は転倒を心配している。",
-        lifeImage:"退院後は寝室から自宅トイレまで杖と装具で安全に歩く。屋外は家族付き添いで外出。",
-        preMobility:"独歩、自家用車運転",preAdlIndependence:"自立",preIadl:"買い物と金銭管理は本人が担当",preHouseholdRoles:"ゴミ出し、買い物",preWork:"退職後",preDriving:"あり",preHobbies:"散歩、園芸",preCommunity:"町内会活動",prePlaces:"近所のスーパー、公民館",preDailyRoutine:"午前に散歩、午後に買い物",
-        currentDifficulties:"自宅トイレまでの歩行、トイレ移乗、方向転換、散歩と買い物ができず困っている",patientAnxiety:"トイレまで歩く途中の転倒が不安",familyAnxiety:"妻は夜間トイレと屋外歩行を心配",dischargeConcerns:"トイレ前の方向転換、玄関段差、屋外の坂道",topProblemToSolve:"自宅トイレまで安全に歩き、トイレ移乗を安定させたい",
-        desiredHomeLife:"屋内を自分で移動したい",desiredHomeRole:"ゴミ出しを再開したい",desiredOutings:"近所のスーパー",desiredHobbies:"散歩",returnToWorkHope:"なし",drivingHope:"未定",communityReturnHope:"あり",importantGoals:"妻と買い物へ行きたい",
-        cohabitants:"妻",primaryCaregiver:"妻",familyCareCapacity:"一部可能",familyCareMotivation:"不安が強い",homeEnvironment:"平屋、玄関段差あり",stepsEnvironment:"玄関段差15cm",stairsEnvironment:"なし",handrailEnvironment:"トイレ手すりあり",toiletEnvironment:"洋式、手すりあり",bathEnvironment:"浴槽またぎ高い",entranceEnvironment:"上がり框あり",outdoorEnvironment:"坂道あり",slopeEnvironment:"あり",winterRoadRisk:"なし",transportation:"家族送迎",assistiveDevices:"T字杖、短下肢装具",careInsuranceServices:"訪問リハ予定",postDischargeServices:"住宅改修検討",environmentFacilitators:"妻の協力あり、トイレ手すりあり",environmentBarriers:"玄関段差、坂道、家族の転倒不安",
-        personality:"真面目で慎重",illnessAwareness:"良好",orthosisResistance:"なし",rehabAttitude:"積極的",values:"人に迷惑をかけず自分で歩きたい",lifeHistory:"地域活動に参加していた",workHistory:"元会社員",familyRoleAttachment:"ゴミ出しは自分の役割",importantPersonalValues:"妻と外出すること",
-        brsUpper:"V",brsFinger:"V",brsLower:"IV",brs:"上肢V 手指V 下肢IV",fma:"下肢22/34",siasMotor:"2-2-2",
-        bbs:"32",fact:"14",tug:"28",tenWalk:"18",fim:"82",mmse:"26",fab:"12",
-        fimEating:"7",fimGrooming:"7",fimBathing:"4",fimDressingUpper:"6",fimDressingLower:"5",fimToileting:"4",fimBladder:"6",fimBowel:"6",fimTransferBed:"5",fimTransferToilet:"4",fimTransferTub:"3",fimWalkWheelchair:"4",fimStairs:"2",fimComprehension:"6",fimExpression:"6",fimSocialInteraction:"6",fimProblemSolving:"5",fimMemory:"6",
-        usn:"mild",attention:"mild",superficialSensation:"normal",deepSensation:"mild",plantarSensation:"mild",positionSense:"mild",
-        fear:"moderate",selfEfficacy:"mild_low",orthosis:"trial",motivation:"good",pain:"none",arousal:"good",
-        sensation:"足底・位置覚が軽度低下。麻痺側への荷重感覚が乏しく、荷重量の自己修正に時間がかかる。",
-        gait:"Pusher傾向があり、麻痺側立脚が短く、方向転換でふらつき。股関節伸展筋力低下により立脚後期の推進が弱い。疲労後につま先接地が増える。",
-        adl:"トイレ移乗は手すり使用で見守り。立ち上がりで骨盤後退があり、立位更衣は軽介助。",
-        freeText:"SCPで軽度Pusher傾向。SPVで主観的垂直のずれあり。股関節伸展MMT3。本人の退院意欲は高いが、転倒への不安がある。"
-        }
-    }
-};
-
-window.rehaLensTestPatients = testPatients;
-
 window.addEventListener("DOMContentLoaded",()=>{
     initializeAppMetaDisplay();
     initializePatientManager();
@@ -5372,27 +5369,12 @@ window.addEventListener("DOMContentLoaded",()=>{
             if(document.getElementById("panel-battery")?.classList.contains("active")) renderAssessmentBatteryFromMaster();
         });
     });
-    const sample = new URLSearchParams(location.search).get("sample");
-    if(sample === "1") fillSample();
-    if(sample !== "1") switchStep("patient");
+    switchStep("patient");
 });
 
 window.addEventListener("keydown",event=>{
     if(event.key === "Escape") closeAboutModal();
 });
-
-function getTestPatient(key="p6ToiletWalking"){
-    return testPatients[key]?.data || testPatients.p6ToiletWalking.data;
-}
-
-function loadTestPatient(key="p6ToiletWalking",targetStep="icf"){
-    fillPatientForm(getTestPatient(key));
-    generateLens(targetStep);
-}
-
-function fillSample(){
-    loadTestPatient("p6ToiletWalking","icf");
-}
 
 function fillPatientForm(patient){
     fields.forEach(id=>{

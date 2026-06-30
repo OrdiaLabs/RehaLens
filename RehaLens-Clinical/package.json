@@ -3,7 +3,7 @@
   "version": "0.8.0",
   "description": "RehaLens Clinical: hospital demo and evaluation build.",
   "main": "main.js",
-  "author": "Shoma Okano",
+  "author": "OrdiaLabs",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -20,7 +20,7 @@
   "build": {
     "appId": "jp.rehalens.clinical",
     "productName": "RehaLens Clinical",
-    "copyright": "Copyright © 2026 Shoma Okano",
+    "copyright": "Copyright © 2026 OrdiaLabs",
     "files": [
       "index.html",
       "styles.css",
